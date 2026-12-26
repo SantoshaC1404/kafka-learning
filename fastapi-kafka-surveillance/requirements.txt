@@ -2,3 +2,5 @@ fastapi
 uvicorn
 aiokafka
 pydantic
+python-dotenv
+uvicorn[standard]
