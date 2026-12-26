@@ -1,0 +1,61 @@
+services:
+  kafka:
+    image: apache/kafka:4.4.0
+    container_name: surveillance-kafka
+    hostname: surveillance-kafka
+
+    ports:
+      - "19092:19092"
+
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+
+      KAFKA_LISTENERS: PLAINTEXT://:19092,DOCKER://:29092,CONTROLLER://:9093
+
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:19092,DOCKER://surveillance-kafka:29092
+
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,DOCKER:PLAINTEXT
+
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+
+    volumes:
+      - surveillance_kafka_data:/var/lib/kafka/data
+
+    networks:
+      - surveillance-network
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: surveillance-kafka-ui
+
+    ports:
+      - "18080:8080"
+
+    depends_on:
+      - kafka
+
+    environment:
+      KAFKA_CLUSTERS_0_NAME: surveillance-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: surveillance-kafka:29092
+      DYNAMIC_CONFIG_ENABLED: "true"
+
+    networks:
+      - surveillance-network
+
+volumes:
+  surveillance_kafka_data:
+
+networks:
+  surveillance-network:
+    driver: bridge
