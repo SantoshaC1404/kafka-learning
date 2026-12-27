@@ -7,10 +7,12 @@ from fastapi import FastAPI, HTTPException, Request
 from aiokafka.errors import KafkaError
 
 from app.producers.kafka_producers import KafkaEventProducer
-from app.schemas.events import IntrusionEvent
+from app.schemas.events import IntrusionEventRequest, IntrusionEvent
+
 
 # load environment variables from .env file
 load_dotenv()
+
 
 APP_NAME = os.getenv(
     "APP_NAME",
@@ -22,6 +24,7 @@ KAFKA_BOOTSTRAP_SERVERS = os.getenv(
     "KAFKA_BOOTSTRAP_SERVERS",
     "localhost:19092"
 )
+
 
 INTRUSION_TOPIC = os.getenv(
     "KAFKA_INTRUSION_TOPIC",
@@ -79,13 +82,17 @@ async def health_check(request: Request):
 
 @app.post("/api/events/intrusion")
 async def publish_intrusion_event(
-    event: IntrusionEvent,
+    event_request: IntrusionEventRequest,
     request: Request
 ):
 
     producer = request.app.state.kafka_producer
 
     try:
+
+        event = IntrusionEvent(
+            **event_request.model_dump()
+        )
 
         result = await producer.publish_event(
             topic=INTRUSION_TOPIC,
@@ -96,7 +103,7 @@ async def publish_intrusion_event(
         return {
             "status": "success",
             "message": "Intrusion event published to Kafka",
-            "event_id": event.event_id,
+            "event": event.model_dump(mode="json"),
             "kafka": result
         }
 
