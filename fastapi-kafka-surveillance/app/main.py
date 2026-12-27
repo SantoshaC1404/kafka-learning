@@ -1,11 +1,13 @@
 import os
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 
 from aiokafka.errors import KafkaError
 
+from app.consumers.kafka_consumer import KafkaEventConsumer
 from app.producers.kafka_producers import KafkaEventProducer
 from app.schemas.events import IntrusionEventRequest, IntrusionEvent
 
@@ -32,10 +34,16 @@ INTRUSION_TOPIC = os.getenv(
 )
 
 
+KAFKA_CONSUMER_GROUP = os.getenv(
+    "KAFKA_CONSUMER_GROUP",
+    "surveillance-intrusion-consumer-group"
+)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    # Initialize Kafka producer
+    # Start Kafka Producer
     producer = KafkaEventProducer(
         bootstrap_servers=KAFKA_BOOTSTRAP_SERVERS
     )
@@ -44,10 +52,36 @@ async def lifespan(app: FastAPI):
 
     app.state.kafka_producer = producer
 
-    yield
+    # Start Kafka Consumer
+    consumer = KafkaEventConsumer(
+        bootstrap_servers=KAFKA_BOOTSTRAP_SERVERS,
+        topic=INTRUSION_TOPIC,
+        group_id=KAFKA_CONSUMER_GROUP
+    )
 
-    # Close Kafka producer during shutdown
-    await producer.stop()
+    await consumer.start()
+
+    app.state.kafka_consumer = consumer
+
+    # Run consumer in background
+    consumer_task = asyncio.create_task(
+        consumer.consume_messages()
+    )
+
+    try:
+        yield
+
+    finally:
+        # Stop consumer gracefully
+        consumer_task.cancel()
+
+        with suppress(asyncio.CancelledError):
+            await consumer_task
+
+        await consumer.stop()
+
+        # Stop producer
+        await producer.stop()
 
 
 app = FastAPI(
